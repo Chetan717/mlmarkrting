@@ -1,3 +1,4 @@
+import "../../components/TaskDashboardV3.css";
 import { useEffect, useMemo, useState } from "react";
 import {
   addDoc,
@@ -12,7 +13,7 @@ import {
   writeBatch,
 } from "../../Utils/taskApi";
 const db = null;
-import { TaskFilePicker, TaskFiles } from "../../components/TaskFiles";
+import { TaskFilePicker, TaskFiles, TaskDetails, TopuplineEditor, TaskNameSelect, TaskThumbs } from "../../components/TaskFiles";
 import { COLL } from "../../Utils/collections";
 import {
   getTaskRole,
@@ -164,6 +165,10 @@ function TaskFormDialog({ task, saving, onSave, onClose }) {
   });
   const [error, setError] = useState("");
   const [files, setFiles] = useState([]);
+  const [entries,setEntries]=useState(task?.topuplineEntries || []);
+  const [entryFiles,setEntryFiles]=useState({});
+  const top=form.name === "Add Topupline";
+  const editable=!task || task.canUploadFiles;
 
   const set = (field, value) => {
     setForm((previous) => ({ ...previous, [field]: value }));
@@ -172,12 +177,14 @@ function TaskFormDialog({ task, saving, onSave, onClose }) {
 
   const submit = async (event) => {
     event.preventDefault();
+    if(top && editable && (!entries.length || entries.some(e=>!e.name.trim()||!e.company.trim()))){setError("Add at least one entry with Name and Company.");return;}
     const selectedRole = getTaskRole(form.assignedRoleKey);
     const payload = {
-      files,
+      files: top ? Object.entries(entryFiles).flatMap(([entryId,fs])=>fs.map(file=>({file,entryId}))) : files,
+      ...(top && editable ? {topuplineEntries:entries} : {}),
       name: form.name.trim(),
       taskDate: form.taskDate,
-      description: form.description.trim(),
+      description: form.description.trim() || (top ? "Add Topupline" : ""),
       companyName: form.companyName.trim(),
       status: form.status,
       assignedRoleKey: selectedRole.key,
@@ -191,8 +198,8 @@ function TaskFormDialog({ task, saving, onSave, onClose }) {
 
     try {
       await onSave(payload);
-    } catch {
-      setError("Task could not be saved. Please try again.");
+    } catch (e) {
+      setError(e.message || "Task could not be saved.");
     }
   };
 
@@ -211,13 +218,7 @@ function TaskFormDialog({ task, saving, onSave, onClose }) {
           <div className="tm-form-grid">
             <label className="tm-field">
               <span>Task Name *</span>
-              <input
-                autoFocus
-                value={form.name}
-                maxLength={120}
-                placeholder="Example: Review new company templates"
-                onChange={(event) => set("name", event.target.value)}
-              />
+              <TaskNameSelect value={form.name} disabled={saving || (!!task && !editable)} locked={!!task} onChange={v=>{set("name",v);if(v==="Add Topupline" || top)setFiles([]);if(v==="Add Topupline"&&!entries.length)setEntries([{id:crypto.randomUUID(),name:"",company:""}]);}} />
             </label>
 
             <label className="tm-field">
@@ -264,7 +265,7 @@ function TaskFormDialog({ task, saving, onSave, onClose }) {
             <small className="tm-counter">{form.description.length}/2000</small>
           </label>
 
-          {(!task || task.canUploadFiles) && <TaskFilePicker files={files} setFiles={setFiles} existing={task?.attachmentCount || 0} />}
+          {top ? <TopuplineEditor task={task} entries={entries} setEntries={setEntries} entryFiles={entryFiles} setEntryFiles={setEntryFiles} disabled={saving || !editable}/> : editable && <TaskFilePicker files={files} setFiles={setFiles} disabled={saving} existing={task?.attachmentCount || 0} />}
           {error && <p className="tm-form-error">{error}</p>}
 
           <div className="tm-modal-actions">
@@ -498,12 +499,13 @@ export default function TaskManagement({ mteamSession }) {
   const filtersActive = Boolean(search || statusFilter || roleFilter || dateFrom || dateTo);
 
   return (
-    <div className="tm-page">
-      <div className="tm-header">
+    <div className="task-v3 tm-page">
+      <div className="task-v3-hero tm-header">
         <div className="tm-title-wrap">
           <span className="tm-title-icon"><TasksIcon size={23} /></span>
           <div>
-            <h1>Task Management</h1>
+            <h1>Task Workspace</h1>
+            <span className="task-v3-label">Dashboard v4 · Task Management</span>
             <p>Create tasks and assign them to the correct admin-panel role.</p>
           </div>
         </div>
@@ -512,7 +514,7 @@ export default function TaskManagement({ mteamSession }) {
             <RefreshIcon /> {loading ? "Refreshing…" : "Refresh"}
           </button>
           <button type="button" className="tm-btn tm-btn-primary" onClick={() => setDialog({ mode: "create" })}>
-            <PlusIcon /> Add Task
+            <PlusIcon /> Create Task
           </button>
         </div>
       </div>
@@ -596,7 +598,7 @@ export default function TaskManagement({ mteamSession }) {
                 <thead>
                   <tr>
                     <th className="tm-check-cell"><input type="checkbox" checked={pageSelected} onChange={togglePage} aria-label="Select all tasks on this page" /></th>
-                    <th>Task</th>
+                    <th>Sr. No.</th><th>Task</th>
                     <th>Company</th>
                     <th>Assigned Role</th>
                     <th>Task Date</th>
@@ -606,14 +608,14 @@ export default function TaskManagement({ mteamSession }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {pageTasks.map((task) => {
+                  {pageTasks.map((task, index) => {
                     const statusMeta = STATUS_META[task.status] || STATUS_META.Initiated;
                     return (
                       <tr key={task.id}>
                         <td className="tm-check-cell"><input type="checkbox" checked={selected.has(task.id)} onChange={() => toggleOne(task.id)} aria-label={`Select ${task.name}`} /></td>
-                        <td>
+                        <td className="task-serial">{(safePage-1)*pageSize+index+1}</td><td>
                           <strong className="tm-task-name">{task.name || "Untitled task"}</strong>
-                          <p className="tm-description" title={task.description}>{task.description || "—"}</p><TaskFiles task={task} />
+                          <p className="tm-description" title={task.description}>{task.description || "—"}</p><TaskThumbs task={task} />
                         </td>
                         <td>{task.companyName ? <span className="tm-company">{task.companyName}</span> : <span className="tm-muted">Not specified</span>}</td>
                         <td><span className="tm-role-badge">{getTaskRoleLabel(task.assignedRoleKey || task.assignedRole)}</span></td>
@@ -634,9 +636,9 @@ export default function TaskManagement({ mteamSession }) {
                           {task.updatedByName && <small className="tm-updated-by">by {task.updatedByName}</small>}
                         </td>
                         <td>
-                          <div className="tm-row-actions">
-                            <button type="button" className="tm-icon-btn edit" title="Edit task" onClick={() => setDialog({ mode: "edit", task })}><EditIcon /></button>
-                            <button type="button" className="tm-icon-btn delete" title="Delete task" disabled={deleting} onClick={() => deleteTasks([task.id])}><TrashIcon /></button>
+                          <div className="tm-row-actions"><TaskDetails task={task} />
+                            <button type="button" className="tm-icon-btn edit" title="Edit task" onClick={() => setDialog({ mode: "edit", task })}><EditIcon /> Edit</button>
+                            <button type="button" className="tm-icon-btn delete" title="Delete task" disabled={deleting} onClick={() => deleteTasks([task.id])}><TrashIcon /> Delete</button>
                           </div>
                         </td>
                       </tr>
@@ -646,8 +648,9 @@ export default function TaskManagement({ mteamSession }) {
               </table>
             </div>
 
-            <div className="tm-mobile-list">
-              {pageTasks.map((task) => {
+            <div className="task-v3-select-all"><label><input type="checkbox" checked={pageSelected} onChange={togglePage} /> Select current page</label></div>
+            <div className="tm-mobile-list task-v3-cards">
+              {pageTasks.map((task, index) => {
                 const statusMeta = STATUS_META[task.status] || STATUS_META.Initiated;
                 return (
                   <article className="tm-mobile-card" key={task.id}>
@@ -659,13 +662,13 @@ export default function TaskManagement({ mteamSession }) {
                       </div>
                       <span className="tm-admin-badge">{getTaskRoleLabel(task.assignedRoleKey || task.assignedRole)}</span>
                     </div>
-                    <p className="tm-mobile-desc">{task.description || "—"}</p><TaskFiles task={task} />
+                    <p className="tm-mobile-desc">{task.description || "—"}</p><TaskThumbs task={task} />
                     <div className="tm-mobile-meta">
                       <span><b>Company:</b> {task.companyName || "Not specified"}</span>
                       <span><b>Assigned Role:</b> {getTaskRoleLabel(task.assignedRoleKey || task.assignedRole)}</span>
                       <span><b>Updated:</b> {formatDate(task.updatedAt || task.createdAt)}</span>
                     </div>
-                    <div className="tm-mobile-actions">
+                    <div className="tm-mobile-actions"><TaskDetails task={task} />
                       <select
                         className={`tm-status-select ${statusMeta.className}`}
                         value={task.status || "Initiated"}
@@ -675,7 +678,7 @@ export default function TaskManagement({ mteamSession }) {
                         {STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
                       </select>
                       <button type="button" className="tm-icon-btn edit" onClick={() => setDialog({ mode: "edit", task })}><EditIcon /> <span>Edit</span></button>
-                      <button type="button" className="tm-icon-btn delete" disabled={deleting} onClick={() => deleteTasks([task.id])}><TrashIcon /></button>
+                      <button type="button" className="tm-icon-btn delete" disabled={deleting} onClick={() => deleteTasks([task.id])}><TrashIcon /> Delete</button>
                     </div>
                   </article>
                 );
