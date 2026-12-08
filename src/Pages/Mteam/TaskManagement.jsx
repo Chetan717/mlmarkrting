@@ -10,8 +10,9 @@ import {
   updateDoc,
   where,
   writeBatch,
-} from "firebase/firestore";
-import { db } from "../../../Firebase";
+} from "../../Utils/taskApi";
+const db = null;
+import { TaskFilePicker, TaskFiles } from "../../components/TaskFiles";
 import { COLL } from "../../Utils/collections";
 import {
   getTaskRole,
@@ -162,6 +163,7 @@ function TaskFormDialog({ task, saving, onSave, onClose }) {
     assignedRoleKey: existingRole.key,
   });
   const [error, setError] = useState("");
+  const [files, setFiles] = useState([]);
 
   const set = (field, value) => {
     setForm((previous) => ({ ...previous, [field]: value }));
@@ -172,6 +174,7 @@ function TaskFormDialog({ task, saving, onSave, onClose }) {
     event.preventDefault();
     const selectedRole = getTaskRole(form.assignedRoleKey);
     const payload = {
+      files,
       name: form.name.trim(),
       taskDate: form.taskDate,
       description: form.description.trim(),
@@ -261,6 +264,7 @@ function TaskFormDialog({ task, saving, onSave, onClose }) {
             <small className="tm-counter">{form.description.length}/2000</small>
           </label>
 
+          {(!task || task.canUploadFiles) && <TaskFilePicker files={files} setFiles={setFiles} existing={task?.attachmentCount || 0} />}
           {error && <p className="tm-form-error">{error}</p>}
 
           <div className="tm-modal-actions">
@@ -326,7 +330,7 @@ export default function TaskManagement({ mteamSession }) {
       },
       (error) => {
         console.error("Task subscription failed:", error);
-        setLoadError("Tasks could not be loaded. Deploy the included Firestore rules and try again.");
+        setLoadError("Tasks could not be loaded. Check Cloudflare Task API configuration.");
         setLoading(false);
       },
     );
@@ -609,7 +613,7 @@ export default function TaskManagement({ mteamSession }) {
                         <td className="tm-check-cell"><input type="checkbox" checked={selected.has(task.id)} onChange={() => toggleOne(task.id)} aria-label={`Select ${task.name}`} /></td>
                         <td>
                           <strong className="tm-task-name">{task.name || "Untitled task"}</strong>
-                          <p className="tm-description" title={task.description}>{task.description || "—"}</p>
+                          <p className="tm-description" title={task.description}>{task.description || "—"}</p><TaskFiles task={task} />
                         </td>
                         <td>{task.companyName ? <span className="tm-company">{task.companyName}</span> : <span className="tm-muted">Not specified</span>}</td>
                         <td><span className="tm-role-badge">{getTaskRoleLabel(task.assignedRoleKey || task.assignedRole)}</span></td>
@@ -655,7 +659,7 @@ export default function TaskManagement({ mteamSession }) {
                       </div>
                       <span className="tm-admin-badge">{getTaskRoleLabel(task.assignedRoleKey || task.assignedRole)}</span>
                     </div>
-                    <p className="tm-mobile-desc">{task.description || "—"}</p>
+                    <p className="tm-mobile-desc">{task.description || "—"}</p><TaskFiles task={task} />
                     <div className="tm-mobile-meta">
                       <span><b>Company:</b> {task.companyName || "Not specified"}</span>
                       <span><b>Assigned Role:</b> {getTaskRoleLabel(task.assignedRoleKey || task.assignedRole)}</span>
