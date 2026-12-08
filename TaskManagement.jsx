@@ -1,3 +1,4 @@
+import "../../components/TaskDashboardV3.css";
 import { useEffect, useMemo, useState } from "react";
 import {
   addDoc,
@@ -498,12 +499,13 @@ export default function TaskManagement({ mteamSession }) {
   const filtersActive = Boolean(search || statusFilter || roleFilter || dateFrom || dateTo);
 
   return (
-    <div className="tm-page">
-      <div className="tm-header">
+    <div className="task-v3 tm-page">
+      <div className="task-v3-hero tm-header">
         <div className="tm-title-wrap">
           <span className="tm-title-icon"><TasksIcon size={23} /></span>
           <div>
-            <h1>Task Management</h1>
+            <h1>Task Workspace</h1>
+            <span className="task-v3-label">Dashboard v3 · Task Management</span>
             <p>Create tasks and assign them to the correct admin-panel role.</p>
           </div>
         </div>
@@ -512,7 +514,7 @@ export default function TaskManagement({ mteamSession }) {
             <RefreshIcon /> {loading ? "Refreshing…" : "Refresh"}
           </button>
           <button type="button" className="tm-btn tm-btn-primary" onClick={() => setDialog({ mode: "create" })}>
-            <PlusIcon /> Add Task
+            <PlusIcon /> Create Task
           </button>
         </div>
       </div>
@@ -646,7 +648,8 @@ export default function TaskManagement({ mteamSession }) {
               </table>
             </div>
 
-            <div className="tm-mobile-list">
+            <div className="task-v3-select-all"><label><input type="checkbox" checked={pageSelected} onChange={togglePage} /> Select current page</label></div>
+            <div className="tm-mobile-list task-v3-cards">
               {pageTasks.map((task) => {
                 const statusMeta = STATUS_META[task.status] || STATUS_META.Initiated;
                 return (
